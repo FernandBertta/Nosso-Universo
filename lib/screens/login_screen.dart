@@ -25,7 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _mostrarCamposExtras = false;
 
   // Credenciais de referência para o acesso admin (ex.: 'Fernanda' / '061.165.161.06')
-  // Aplique essa validação dentro de `admin_access_dialog.dart` para não expor no UI.
+  // Validação aplicada dentro de `admin_access_dialog.dart`.
   static const String adminUserName = 'Fernanda';
   static const String adminPasscode = '061.165.161.06';
 
@@ -37,25 +37,47 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  void _mostrarErro(String mensagem) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(mensagem),
+        backgroundColor: Colors.redAccent,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration({
+    required String hintText,
+    required IconData prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(color: Colors.white70),
+      prefixIcon: Icon(prefixIcon, color: Colors.white70),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: Colors.black.withValues(alpha: 0.35),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+    );
+  }
+
   Future<void> _handleLogin() async {
     final nomeDigitado = _nameController.text.trim();
     if (nomeDigitado.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Digite seu nome para registrar o acesso.'),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _mostrarErro('Digite seu nome para registrar o acesso.');
       return;
     }
 
-    // Chave normalizada para isolar o progresso por nome (ex.: "milena" vs "fernanda")
+    // Chave normalizada para isolar o progresso de cada usuário
     final String chaveUsuario = nomeDigitado.toLowerCase();
 
     setState(() => _isLoading = true);
 
-    // Envia `chaveUsuario` (e mantém o nome original caso precise exibir na tela)
     final String? erro = await _cloud.entrarSemVerificarEmail(
       nome: chaveUsuario,
       email: _emailController.text.trim(),
@@ -70,13 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } else {
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(erro),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _mostrarErro(erro);
     }
   }
 
@@ -87,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
         child: SafeArea(
           child: Stack(
             children: [
-              // Gatilho oculto discreto no canto superior direito (pressionar e segurar)
+              // Gatilho discreto no canto superior direito (pressionar e segurar)
               Positioned(
                 top: 8,
                 right: 12,
@@ -112,7 +128,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Clique no título abre a área restrita de administração
                         GestureDetector(
                           onTap: () => abrirAcessoAdmin(context),
                           onLongPress: () => abrirAcessoAdmin(context),
@@ -146,20 +161,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 controller: _nameController,
                                 textCapitalization: TextCapitalization.words,
                                 style: const TextStyle(color: Colors.white),
-                                decoration: InputDecoration(
+                                decoration: _inputDecoration(
                                   hintText: 'Seu nome (para registrar o acesso)',
-                                  hintStyle:
-                                      const TextStyle(color: Colors.white70),
-                                  prefixIcon: const Icon(
-                                    Icons.person_outline,
-                                    color: Colors.white70,
-                                  ),
-                                  filled: true,
-                                  fillColor: Colors.black.withValues(alpha: 0.35),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide.none,
-                                  ),
+                                  prefixIcon: Icons.person_outline,
                                 ),
                               ),
                               if (_mostrarCamposExtras) ...[
@@ -168,21 +172,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   controller: _emailController,
                                   keyboardType: TextInputType.emailAddress,
                                   style: const TextStyle(color: Colors.white),
-                                  decoration: InputDecoration(
+                                  decoration: _inputDecoration(
                                     hintText: 'E-mail (opcional)',
-                                    hintStyle:
-                                        const TextStyle(color: Colors.white70),
-                                    prefixIcon: const Icon(
-                                      Icons.email_outlined,
-                                      color: Colors.white70,
-                                    ),
-                                    filled: true,
-                                    fillColor:
-                                        Colors.black.withValues(alpha: 0.35),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide.none,
-                                    ),
+                                    prefixIcon: Icons.email_outlined,
                                   ),
                                 ),
                                 const SizedBox(height: 14),
@@ -190,21 +182,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   controller: _passwordController,
                                   obscureText: _obscurePassword,
                                   style: const TextStyle(color: Colors.white),
-                                  decoration: InputDecoration(
+                                  decoration: _inputDecoration(
                                     hintText: 'Senha (opcional)',
-                                    hintStyle:
-                                        const TextStyle(color: Colors.white70),
-                                    prefixIcon: const Icon(
-                                      Icons.lock_outline,
-                                      color: Colors.white70,
-                                    ),
-                                    filled: true,
-                                    fillColor:
-                                        Colors.black.withValues(alpha: 0.35),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide.none,
-                                    ),
+                                    prefixIcon: Icons.lock_outline,
                                     suffixIcon: IconButton(
                                       icon: Icon(
                                         _obscurePassword

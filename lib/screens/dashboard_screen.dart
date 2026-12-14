@@ -33,7 +33,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         const int xpCap4 = 250;
         const int xpFinal = 400;
 
-        final bool liberarTudo = CloudService.modoTesteDesbloqueado;
+        // Modo de testes desativado para uso normal/produção
+        const bool liberarTudo = false;
         final bool chapter2Liberado = liberarTudo || cloud.xp >= xpCap2;
         final bool chapter3Liberado = liberarTudo || cloud.xp >= xpCap3;
         final bool chapter4Liberado = liberarTudo || cloud.xp >= xpCap4;
@@ -113,7 +114,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           bottomNavigationBar: BottomNavigationBar(
             currentIndex: _abaAtual,
             onTap: (indice) => setState(() => _abaAtual = indice),
-            backgroundColor: const Color(0xFF0D111C),
+            backgroundColor: Colors.black.withValues(alpha: 0.65),
             selectedItemColor: Colors.amberAccent,
             unselectedItemColor: Colors.white54,
             items: const [
@@ -188,51 +189,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Constelação de $nomeUsuario',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  if (CloudService.modoTesteDesbloqueado)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.amberAccent.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.amberAccent.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: const Text(
-                        'Modo Testes',
-                        style: TextStyle(
-                          color: Colors.amberAccent,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                ],
+              child: Text(
+                'Constelação de $nomeUsuario',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                ),
               ),
             ),
             Container(
               height: 120,
               margin: const EdgeInsets.symmetric(horizontal: 20),
               decoration: BoxDecoration(
-                color: const Color(0xFF121626).withValues(alpha: 0.78),
+                color: Colors.black.withValues(alpha: 0.42),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: Colors.indigoAccent.withValues(alpha: 0.35),
+                  color: Colors.white.withValues(alpha: 0.16),
                 ),
               ),
               child: ListView.builder(
@@ -318,7 +292,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   _buildConquista(
                     Icons.rocket_launch,
                     'Início',
-                    CloudService.modoTesteDesbloqueado || cloud.xp >= 10,
+                    cloud.xp >= 10,
                   ),
                   _buildConquista(
                     Icons.landscape,
@@ -552,14 +526,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: isLocked
-              ? Colors.black.withValues(alpha: 0.35)
-              : Colors.black.withValues(alpha: 0.45),
+              ? Colors.black.withValues(alpha: 0.28)
+              : Colors.black.withValues(alpha: 0.42),
           borderRadius: BorderRadius.circular(15),
           border: Border.all(
             color: isLocked
-                ? Colors.white12
-                : Colors.indigoAccent.withValues(alpha: 0.55),
-            width: 1.5,
+                ? Colors.white.withValues(alpha: 0.10)
+                : Colors.white.withValues(alpha: 0.22),
+            width: 1.2,
           ),
         ),
         child: Row(

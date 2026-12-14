@@ -91,20 +91,20 @@ class MissionCard extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: isLocked
-              ? Colors.white.withOpacity(0.03)
-              : Colors.white.withOpacity(0.05),
+              ? Colors.black.withOpacity(0.28)
+              : Colors.black.withOpacity(0.42),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isRecusada
-                ? Colors.redAccent.withOpacity(0.5)
+                ? Colors.redAccent.withOpacity(0.55)
                 : isPendente
-                    ? Colors.amber.withOpacity(0.5)
+                    ? Colors.amber.withOpacity(0.55)
                     : (jaRespondido
-                        ? Colors.green.withOpacity(0.3)
+                        ? Colors.green.withOpacity(0.35)
                         : (isLocked
-                            ? Colors.white.withOpacity(0.02)
-                            : Colors.white.withOpacity(0.1))),
-            width: (jaRespondido || isPendente || isRecusada) ? 1.5 : 1.0,
+                            ? Colors.white.withOpacity(0.08)
+                            : Colors.white.withOpacity(0.18))),
+            width: (jaRespondido || isPendente || isRecusada) ? 1.5 : 1.2,
           ),
         ),
         child: Column(
@@ -118,8 +118,8 @@ class MissionCard extends StatelessWidget {
                     color: isLocked
                         ? Colors.transparent
                         : (isPhoto
-                            ? Colors.amber.withOpacity(0.1)
-                            : Colors.white.withOpacity(0.05)),
+                            ? Colors.amber.withOpacity(0.14)
+                            : Colors.white.withOpacity(0.08)),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -159,7 +159,7 @@ class MissionCard extends StatelessWidget {
                         style: TextStyle(
                           color: isLocked
                               ? Colors.white24
-                              : Colors.white.withOpacity(0.6),
+                              : Colors.white.withOpacity(0.7),
                           fontSize: 14,
                         ),
                       ),
@@ -268,13 +268,15 @@ class MissionActions {
 
     showDialog(
       context: context,
+      barrierColor: Colors.black.withOpacity(0.35),
       builder: (dialogContext) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: AlertDialog(
-          backgroundColor: const Color(0xFF161B2E).withOpacity(0.9),
+          backgroundColor: const Color(0xFF161B2E).withOpacity(0.45),
+          elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(25),
-            side: BorderSide(color: accentColor.withOpacity(0.7)),
+            side: BorderSide(color: Colors.white.withOpacity(0.22)),
           ),
           title: Text(titulo, style: TextStyle(color: accentColor)),
           content: Column(
@@ -292,12 +294,20 @@ class MissionActions {
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                   hintText: 'Sua resposta...',
-                  hintStyle: const TextStyle(color: Colors.white24),
+                  hintStyle: const TextStyle(color: Colors.white38),
                   filled: true,
-                  fillColor: Colors.black26,
+                  fillColor: Colors.black.withOpacity(0.32),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(15),
-                    borderSide: BorderSide.none,
+                    borderSide: BorderSide(
+                      color: Colors.white.withOpacity(0.12),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(15),
+                    borderSide: BorderSide(
+                      color: Colors.white.withOpacity(0.12),
+                    ),
                   ),
                 ),
               ),
@@ -308,7 +318,7 @@ class MissionActions {
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text(
                 'Cancelar',
-                style: TextStyle(color: Colors.white54),
+                style: TextStyle(color: Colors.white70),
               ),
             ),
             ElevatedButton(
@@ -362,36 +372,40 @@ class MissionActions {
   }) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF161B2E),
+      backgroundColor: const Color(0xFF161B2E).withOpacity(0.55),
+      elevation: 0,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (sheetContext) => SafeArea(
-        child: Wrap(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.camera_alt, color: Colors.amber),
-              title: const Text(
-                'Tirar nova foto',
-                style: TextStyle(color: Colors.white),
+      builder: (sheetContext) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: SafeArea(
+          child: Wrap(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.camera_alt, color: Colors.amber),
+                title: const Text(
+                  'Tirar nova foto',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _abrirCamera(context, diaAtual, titulo, ImageSource.camera);
+                },
               ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _abrirCamera(context, diaAtual, titulo, ImageSource.camera);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library, color: Colors.amber),
-              title: const Text(
-                'Escolher da galeria',
-                style: TextStyle(color: Colors.white),
+              ListTile(
+                leading: const Icon(Icons.photo_library, color: Colors.amber),
+                title: const Text(
+                  'Escolher da galeria',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _abrirCamera(context, diaAtual, titulo, ImageSource.gallery);
+                },
               ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _abrirCamera(context, diaAtual, titulo, ImageSource.gallery);
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
