@@ -24,6 +24,11 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _mostrarCamposExtras = false;
 
+  // Credenciais de referência para o acesso admin (ex.: 'Fernanda' / '061.165.161.06')
+  // Aplique essa validação dentro de `admin_access_dialog.dart` para não expor no UI.
+  static const String adminUserName = 'Fernanda';
+  static const String adminPasscode = '061.165.161.06';
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -33,8 +38,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    final nome = _nameController.text.trim();
-    if (nome.isEmpty) {
+    final nomeDigitado = _nameController.text.trim();
+    if (nomeDigitado.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Digite seu nome para registrar o acesso.'),
@@ -45,10 +50,14 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    // Chave normalizada para isolar o progresso por nome (ex.: "milena" vs "fernanda")
+    final String chaveUsuario = nomeDigitado.toLowerCase();
+
     setState(() => _isLoading = true);
 
+    // Envia `chaveUsuario` (e mantém o nome original caso precise exibir na tela)
     final String? erro = await _cloud.entrarSemVerificarEmail(
-      nome: nome,
+      nome: chaveUsuario,
       email: _emailController.text.trim(),
       password: _passwordController.text,
     );
