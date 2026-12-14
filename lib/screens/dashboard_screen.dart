@@ -1,0 +1,636 @@
+import 'package:flutter/material.dart';
+
+import '../services/cloud_service.dart';
+import '../widgets/admin_access_dialog.dart';
+import '../widgets/cosmic_background.dart';
+import 'chapters/chapter_1_screen.dart';
+import 'chapters/chapter_2_screen.dart';
+import 'chapters/chapter_3_screen.dart';
+import 'chapters/chapter_4_screen.dart';
+import 'chapters/chapter_5_screen.dart';
+import 'gallery_screen.dart';
+import 'login_screen.dart';
+
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({super.key});
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  int _abaAtual = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final cloud = CloudService();
+
+    return ListenableBuilder(
+      listenable: cloud,
+      builder: (context, _) {
+        const int xpCap2 = 50;
+        const int xpCap3 = 150;
+        const int xpCap4 = 250;
+        const int xpFinal = 400;
+
+        final bool liberarTudo = CloudService.modoTesteDesbloqueado;
+        final bool chapter2Liberado = liberarTudo || cloud.xp >= xpCap2;
+        final bool chapter3Liberado = liberarTudo || cloud.xp >= xpCap3;
+        final bool chapter4Liberado = liberarTudo || cloud.xp >= xpCap4;
+        final bool finalLiberado = liberarTudo || cloud.xp >= xpFinal;
+
+        return Scaffold(
+          extendBodyBehindAppBar: true,
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.black.withValues(alpha: 0.25),
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.logout, color: Colors.white70),
+              onPressed: () async {
+                await cloud.logout();
+                if (context.mounted) {
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const LoginScreen(),
+                    ),
+                  );
+                }
+              },
+            ),
+            title: GestureDetector(
+              onTap: () => abrirAcessoAdmin(context),
+              onLongPress: () => abrirAcessoAdmin(context),
+              child: const Text(
+                'Nosso Universo',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 2,
+                ),
+              ),
+            ),
+            centerTitle: true,
+            actions: [
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 20),
+                  child: Text(
+                    '🌟 ${cloud.xp} XP',
+                    style: const TextStyle(
+                      color: Colors.amberAccent,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          body: CosmicPhotoBackground(
+            child: SafeArea(
+              child: IndexedStack(
+                index: _abaAtual,
+                children: [
+                  _buildJornada(
+                    context: context,
+                    cloud: cloud,
+                    xpCap2: xpCap2,
+                    xpCap3: xpCap3,
+                    xpCap4: xpCap4,
+                    xpFinal: xpFinal,
+                    chapter2Liberado: chapter2Liberado,
+                    chapter3Liberado: chapter3Liberado,
+                    chapter4Liberado: chapter4Liberado,
+                    finalLiberado: finalLiberado,
+                  ),
+                  const GalleryScreen(),
+                ],
+              ),
+            ),
+          ),
+          bottomNavigationBar: BottomNavigationBar(
+            currentIndex: _abaAtual,
+            onTap: (indice) => setState(() => _abaAtual = indice),
+            backgroundColor: const Color(0xFF0D111C),
+            selectedItemColor: Colors.amberAccent,
+            unselectedItemColor: Colors.white54,
+            items: const [
+              BottomNavigationBarItem(
+                icon: Icon(Icons.auto_awesome),
+                label: 'Jornada',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.photo_library_outlined),
+                activeIcon: Icon(Icons.photo_library),
+                label: 'Galeria',
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildJornada({
+    required BuildContext context,
+    required CloudService cloud,
+    required int xpCap2,
+    required int xpCap3,
+    required int xpCap4,
+    required int xpFinal,
+    required bool chapter2Liberado,
+    required bool chapter3Liberado,
+    required bool chapter4Liberado,
+    required bool finalLiberado,
+  }) {
+    final nomeUsuario =
+        cloud.userName.isNotEmpty ? cloud.userName : 'Viajante';
+
+    return RefreshIndicator(
+      color: const Color(0xFFE94560),
+      backgroundColor: const Color(0xFF161B2E),
+      onRefresh: () async {
+        await cloud.calcularDiaAtual();
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (cloud.temFotoRecusada)
+              Container(
+                margin: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.2),
+                  border: Border.all(
+                    color: Colors.redAccent.withValues(alpha: 0.5),
+                  ),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.redAccent),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: Text(
+                        cloud.mensagemRecusa,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Constelação de $nomeUsuario',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  if (CloudService.modoTesteDesbloqueado)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.amberAccent.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.amberAccent.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: const Text(
+                        'Modo Testes',
+                        style: TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Container(
+              height: 120,
+              margin: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF121626).withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Colors.indigoAccent.withValues(alpha: 0.35),
+                ),
+              ),
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 15,
+                  vertical: 25,
+                ),
+                itemCount: 20,
+                itemBuilder: (context, index) {
+                  final int diaEstrela = index + 1;
+                  final bool estrelaAcesa = diaEstrela <= cloud.diaEfetivo;
+
+                  return Row(
+                    children: [
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            estrelaAcesa ? Icons.star : Icons.star_border,
+                            color: estrelaAcesa ? Colors.amber : Colors.white24,
+                            size: estrelaAcesa ? 30 : 20,
+                            shadows: estrelaAcesa
+                                ? [
+                                    const BoxShadow(
+                                      color: Colors.amberAccent,
+                                      blurRadius: 10,
+                                      spreadRadius: 2,
+                                    ),
+                                  ]
+                                : [],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'D$diaEstrela',
+                            style: TextStyle(
+                              color: estrelaAcesa
+                                  ? Colors.amberAccent
+                                  : Colors.white38,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (diaEstrela < 20)
+                        Container(
+                          width: 30,
+                          height: 2,
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 15,
+                          ),
+                          color: estrelaAcesa
+                              ? Colors.amber.withValues(alpha: 0.5)
+                              : Colors.white12,
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 30),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                'Conquistas',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+            ),
+            const SizedBox(height: 15),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildConquista(
+                    Icons.rocket_launch,
+                    'Início',
+                    CloudService.modoTesteDesbloqueado || cloud.xp >= 10,
+                  ),
+                  _buildConquista(
+                    Icons.landscape,
+                    'Exploradora',
+                    chapter2Liberado,
+                  ),
+                  _buildConquista(
+                    Icons.photo_album,
+                    'Memórias',
+                    chapter3Liberado,
+                  ),
+                  _buildConquista(
+                    Icons.auto_awesome,
+                    'Portal',
+                    finalLiberado,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 40),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                'A Jornada',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+            ),
+            const SizedBox(height: 15),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                children: [
+                  _buildChapterCard(
+                    context: context,
+                    title: 'Capítulo 1: O Despertar',
+                    description: 'Sua jornada começa aqui.',
+                    icon: Icons.rocket_launch,
+                    isLocked: false,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const Chapter1Screen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 15),
+                  _buildChapterCard(
+                    context: context,
+                    title: 'Capítulo 2: Estrelas Escondidas',
+                    description: chapter2Liberado
+                        ? 'O caminho foi aberto.'
+                        : 'Bloqueado. A jornada ainda está no início.',
+                    icon: Icons.landscape,
+                    isLocked: !chapter2Liberado,
+                    requiredXp: xpCap2,
+                    onTap: () {
+                      if (chapter2Liberado) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const Chapter2Screen(),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 15),
+                  _buildChapterCard(
+                    context: context,
+                    title: 'Capítulo 3: Nossa História',
+                    description: chapter3Liberado
+                        ? 'O caminho foi aberto.'
+                        : 'Ainda não descoberto.',
+                    icon: Icons.favorite,
+                    isLocked: !chapter3Liberado,
+                    requiredXp: xpCap3,
+                    onTap: () {
+                      if (chapter3Liberado) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const Chapter3Screen(),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 15),
+                  _buildChapterCard(
+                    context: context,
+                    title: 'Capítulo 4: Futuro',
+                    description: chapter4Liberado
+                        ? 'O caminho foi aberto.'
+                        : 'Bloqueado. Construa mais o presente.',
+                    icon: Icons.nights_stay,
+                    isLocked: !chapter4Liberado,
+                    requiredXp: xpCap4,
+                    onTap: () {
+                      if (chapter4Liberado) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const Chapter4Screen(),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 15),
+                  _buildChapterCard(
+                    context: context,
+                    title: 'Capítulo 5: O Portal',
+                    description: finalLiberado
+                        ? 'O destino final aguarda.'
+                        : 'O portal permanece selado.',
+                    icon: Icons.auto_awesome,
+                    isLocked: !finalLiberado,
+                    requiredXp: xpFinal,
+                    onTap: () {
+                      if (finalLiberado) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const Chapter5Screen(),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 40),
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'By Fernanda Berta ',
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: 13,
+                          fontStyle: FontStyle.italic,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                      Icon(
+                        Icons.favorite,
+                        color: Color(0xFFE94560),
+                        size: 14,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConquista(IconData icon, String nome, bool liberada) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: liberada
+                ? Colors.amber.withValues(alpha: 0.14)
+                : Colors.white.withValues(alpha: 0.04),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: liberada ? Colors.amber : Colors.white12,
+              width: 2,
+            ),
+            boxShadow: liberada
+                ? [
+                    BoxShadow(
+                      color: Colors.amber.withValues(alpha: 0.2),
+                      blurRadius: 15,
+                    ),
+                  ]
+                : [],
+          ),
+          child: Icon(
+            icon,
+            color: liberada ? Colors.amber : Colors.white24,
+            size: 28,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          nome,
+          style: TextStyle(
+            color: liberada ? Colors.white : Colors.white38,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChapterCard({
+    required BuildContext context,
+    required String title,
+    required String description,
+    required IconData icon,
+    required bool isLocked,
+    required VoidCallback onTap,
+    int? requiredXp,
+  }) {
+    return GestureDetector(
+      onTap: isLocked
+          ? () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Junte $requiredXp XP para liberar este capítulo! 🌟',
+                  ),
+                ),
+              );
+            }
+          : onTap,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: isLocked
+              ? Colors.black.withValues(alpha: 0.35)
+              : Colors.black.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: isLocked
+                ? Colors.white12
+                : Colors.indigoAccent.withValues(alpha: 0.55),
+            width: 1.5,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isLocked ? Icons.lock : icon,
+              color: isLocked ? Colors.white24 : Colors.amberAccent,
+              size: 36,
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: isLocked ? Colors.white38 : Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    description,
+                    style: TextStyle(
+                      color: isLocked ? Colors.white24 : Colors.white70,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (!isLocked)
+              const Icon(
+                Icons.arrow_forward_ios,
+                color: Colors.white54,
+                size: 16,
+              )
+            else if (requiredXp != null)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.1),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.star, color: Colors.white38, size: 14),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$requiredXp XP',
+                      style: const TextStyle(
+                        color: Colors.white38,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
