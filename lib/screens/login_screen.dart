@@ -22,7 +22,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool _isLoading = false;
   bool _obscurePassword = true;
-  bool _mostrarCamposExtras = false;
 
   // Credenciais de referência para o acesso admin (ex.: 'Fernanda' / '061.165.161.06')
   // Validação aplicada dentro de `admin_access_dialog.dart`.
@@ -67,25 +66,27 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    final emailDigitado = _emailController.text.trim();
+    final senhaDigitada = _passwordController.text;
     final nomeDigitado = _nameController.text.trim();
-    if (nomeDigitado.isEmpty) {
-      _mostrarErro('Digite seu nome para registrar o acesso.');
+
+    if (emailDigitado.isEmpty || senhaDigitada.isEmpty) {
+      _mostrarErro('Informe seu e-mail e sua senha para entrar.');
       return;
     }
 
-    // Chave normalizada para isolar o progresso de cada usuário
-    final String chaveUsuario = nomeDigitado.toLowerCase();
-
     setState(() => _isLoading = true);
 
-    final String? erro = await _cloud.entrarSemVerificarEmail(
-      nome: chaveUsuario,
-      email: _emailController.text.trim(),
-      password: _passwordController.text,
+    final String? erro = await _cloud.entrarComEmailSenha(
+      emailDigitado,
+      senhaDigitada,
     );
     if (!mounted) return;
 
     if (erro == null) {
+      if (nomeDigitado.isNotEmpty) {
+        _cloud.userName = nomeDigitado;
+      }
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const DashboardScreen()),
@@ -162,67 +163,44 @@ class _LoginScreenState extends State<LoginScreen> {
                                 textCapitalization: TextCapitalization.words,
                                 style: const TextStyle(color: Colors.white),
                                 decoration: _inputDecoration(
-                                  hintText: 'Seu nome (para registrar o acesso)',
+                                  hintText: 'Seu nome (opcional)',
                                   prefixIcon: Icons.person_outline,
                                 ),
                               ),
-                              if (_mostrarCamposExtras) ...[
-                                const SizedBox(height: 14),
-                                TextField(
-                                  controller: _emailController,
-                                  keyboardType: TextInputType.emailAddress,
-                                  style: const TextStyle(color: Colors.white),
-                                  decoration: _inputDecoration(
-                                    hintText: 'E-mail (opcional)',
-                                    prefixIcon: Icons.email_outlined,
-                                  ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: _emailController,
+                                keyboardType: TextInputType.emailAddress,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: _inputDecoration(
+                                  hintText: 'Seu e-mail',
+                                  prefixIcon: Icons.email_outlined,
                                 ),
-                                const SizedBox(height: 14),
-                                TextField(
-                                  controller: _passwordController,
-                                  obscureText: _obscurePassword,
-                                  style: const TextStyle(color: Colors.white),
-                                  decoration: _inputDecoration(
-                                    hintText: 'Senha (opcional)',
-                                    prefixIcon: Icons.lock_outline,
-                                    suffixIcon: IconButton(
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility_off
-                                            : Icons.visibility,
-                                        color: Colors.white70,
-                                      ),
-                                      onPressed: () {
-                                        setState(() {
-                                          _obscurePassword = !_obscurePassword;
-                                        });
-                                      },
+                              ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: _passwordController,
+                                obscureText: _obscurePassword,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: _inputDecoration(
+                                  hintText: 'Sua senha',
+                                  prefixIcon: Icons.lock_outline,
+                                  suffixIcon: IconButton(
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_off
+                                          : Icons.visibility,
+                                      color: Colors.white70,
                                     ),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 10),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _mostrarCamposExtras =
-                                          !_mostrarCamposExtras;
-                                    });
-                                  },
-                                  child: Text(
-                                    _mostrarCamposExtras
-                                        ? 'Ocultar e-mail e senha'
-                                        : 'Usar e-mail e senha (opcional)',
-                                    style: const TextStyle(
-                                      color: Colors.amberAccent,
-                                      fontSize: 12,
-                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _obscurePassword = !_obscurePassword;
+                                      });
+                                    },
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 20),
                               SizedBox(
                                 width: double.infinity,
                                 height: 52,

@@ -1,15 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Singleton responsável pela autenticação, XP, progresso diário e
-/// persistência de missões no Supabase.
 class CloudService extends ChangeNotifier {
   static final CloudService _instance = CloudService._internal();
   factory CloudService() => _instance;
 
-  /// Ative `true` para liberar todos os capítulos, dias e o portal final em testes.
-  static const bool modoTesteDesbloqueado = true;
+  static const bool modoTesteDesbloqueado = false;
 
   CloudService._internal() {
     _verificarSessao();
@@ -45,28 +42,20 @@ class CloudService extends ChangeNotifier {
   void _carregarDadosDoUsuario() {
     final user = supabase.auth.currentUser;
     if (user != null) {
-      userName = user.userMetadata?['name'] ?? 'Viajante';
-      xp = user.userMetadata?['xp'] ?? 0;
-      chapter2Unlocked = user.userMetadata?['chapter2'] ?? false;
+      final meta = user.userMetadata ?? const <String, dynamic>{};
+      userName = (meta['name'] as String?) ?? 'Viajante';
+      xp = (meta['xp'] as num?)?.toInt() ?? 0;
+      chapter2Unlocked = meta['chapter2'] == true;
       notifyListeners();
     }
-  }
-
-  String _gerarEmailTecnico(String nome) {
-    final normalizado = nome
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]'), '_')
-        .replaceAll(RegExp(r'_+'), '_')
-        .replaceAll(RegExp(r'^_|_$'), '');
-    final slug = normalizado.isEmpty ? 'viajante' : normalizado;
-    return '$slug@nossouniverso.app';
   }
 
   Future<void> registrarAcesso({
     required String nome,
     String origem = 'login',
   }) async {
-    final agora = DateTime.now().toIso8601String();
+    // UTC: o mesmo instante é reconhecido no registro remoto (ver buscarAcessos).
+    final agora = DateTime.now().toUtc().toIso8601String();
     final userId = supabase.auth.currentUser?.id;
 
     acessosLocais.insert(0, {
@@ -77,159 +66,154 @@ class CloudService extends ChangeNotifier {
     });
 
     try {
-      await supabase.from('registro_acessos').insert({
-        if (userId != null) 'user_id': userId,
-        'nome': nome,
-        'origem': origem,
-        'acessado_em': agora,
-      });
+      if (userId != null) {
+        await supabase.from('registro_acessos').insert({
+          'user_id': userId,
+          'nome': nome,
+          'origem': origem,
+          'acessado_em': agora,
+        });
+      }
     } catch (e) {
-      print('Aviso ao registrar acesso na nuvem: $e');
+      debugPrint('Aviso ao registrar acesso na nuvem: $e');
     }
   }
 
-  /// Realiza o login sem exigir verificação de e-mail e registra quem acessou.
-  Future<String?> entrarSemVerificarEmail({
-    required String nome,
-    String? email,
-    String? password,
-  }) async {
-    final nomeLimpo = nome.trim();
-    if (nomeLimpo.isEmpty) {
-      return 'Informe seu nome para continuar.';
-    }
+  // ------------------------------------------------------------------ Login
 
-    final emailInformado = (email ?? '').trim();
-    final senhaInformada = password ?? '';
-    final emailFinal =
-        emailInformado.isNotEmpty ? emailInformado : _gerarEmailTecnico(nomeLimpo);
-    final senhaFinal =
-        senhaInformada.isNotEmpty ? senhaInformada : 'Universo#2026';
+  Future<String?> entrarComEmailSenha(String email, String password) async {
+    final emailTrimado = email.trim();
+
+    // A senha não é "trimada": espaços podem fazer parte dela.
+    if (emailTrimado.isEmpty || password.isEmpty) {
+      return 'Por favor, informe e-mail e senha.';
+    }
 
     try {
       await supabase.auth.signInWithPassword(
-        email: emailFinal,
-        password: senhaFinal,
+        email: emailTrimado,
+        password: password,
       );
-      isLoggedIn = true;
-      isGuestLocal = false;
-      _carregarDadosDoUsuario();
-      if (userName == 'Viajante' || userName.isEmpty) {
-        userName = nomeLimpo;
+      _finalizarLogin(emailTrimado);
+      return null;
+    } on AuthException catch (e) {
+      // Só tenta criar conta quando as credenciais são inválidas.
+      // Outros erros (e-mail não confirmado, limite de tentativas...) são exibidos.
+      if (_credenciaisInvalidas(e)) {
+        return _cadastrar(emailTrimado, password);
       }
-      await registrarAcesso(nome: nomeLimpo, origem: 'login_direto');
-      await calcularDiaAtual();
-      notifyListeners();
-      return null;
-    } on AuthException catch (_) {
-      // Tenta criar a conta automaticamente sem exigir verificação de e-mail.
-      try {
-        final response = await supabase.auth.signUp(
-          email: emailFinal,
-          password: senhaFinal,
-          data: {'name': nomeLimpo, 'xp': 0, 'chapter2': false},
-        );
-        if (response.session != null) {
-          isLoggedIn = true;
-          isGuestLocal = false;
-          userName = nomeLimpo;
-          xp = 0;
-          chapter2Unlocked = false;
-          diaAtualDoUsuario = 1;
-          temFotoRecusada = false;
-          mensagemRecusa = '';
-          minhasRespostas.clear();
-          await registrarAcesso(nome: nomeLimpo, origem: 'cadastro_direto');
-          await calcularDiaAtual();
-          notifyListeners();
-          return null;
-        }
-      } catch (_) {}
-
-      // Tenta sessão anônima no Supabase caso esteja habilitada no painel.
-      try {
-        await supabase.auth.signInAnonymously(
-          data: {'name': nomeLimpo, 'xp': 0, 'chapter2': false},
-        );
-        isLoggedIn = true;
-        isGuestLocal = false;
-        userName = nomeLimpo;
-        xp = 0;
-        chapter2Unlocked = false;
-        diaAtualDoUsuario = 1;
-        temFotoRecusada = false;
-        mensagemRecusa = '';
-        minhasRespostas.clear();
-        await registrarAcesso(nome: nomeLimpo, origem: 'sessao_anonima');
-        await calcularDiaAtual();
-        notifyListeners();
-        return null;
-      } catch (_) {}
-
-      // Fallback garantido para nunca travar por confirmação de e-mail.
-      isLoggedIn = true;
-      isGuestLocal = true;
-      userName = nomeLimpo;
-      xp = 0;
-      chapter2Unlocked = false;
-      diaAtualDoUsuario = 1;
-      temFotoRecusada = false;
-      mensagemRecusa = '';
-      minhasRespostas.clear();
-      await registrarAcesso(nome: nomeLimpo, origem: 'acesso_sem_verificacao');
-      notifyListeners();
-      return null;
+      return _mensagemAuth(e);
     } catch (e) {
-      isLoggedIn = true;
-      isGuestLocal = true;
-      userName = nomeLimpo;
-      await registrarAcesso(nome: nomeLimpo, origem: 'acesso_local');
-      notifyListeners();
-      return null;
+      debugPrint('Falha de conexão no login: $e');
+      return 'Falha na conexão. Tente novamente.';
     }
   }
 
+  Future<String?> _cadastrar(
+    String email,
+    String password, {
+    String? nome,
+  }) async {
+    try {
+      final nomeFinal = (nome != null && nome.trim().isNotEmpty)
+          ? nome.trim()
+          : email.split('@').first;
+
+      final response = await supabase.auth.signUp(
+        email: email,
+        password: password,
+        data: {'name': nomeFinal, 'xp': 0, 'chapter2': false},
+      );
+
+      if (response.session != null) {
+        _finalizarLogin(email);
+        return null;
+      }
+
+      // Com confirmação de e-mail ligada, o Supabase devolve um usuário sem
+      // "identities" quando o e-mail já existe (senha errada, no nosso caso).
+      if (response.user?.identities?.isEmpty ?? false) {
+        return 'E-mail ou senha incorretos.';
+      }
+      return 'Conta criada! Confirme seu e-mail para entrar.';
+    } on AuthException catch (e) {
+      return _mensagemAuth(e);
+    } catch (e) {
+      debugPrint('Erro ao criar conta: $e');
+      return 'Falha na conexão. Tente novamente.';
+    }
+  }
+
+  bool _credenciaisInvalidas(AuthException e) =>
+      e.code == 'invalid_credentials' ||
+      e.message.toLowerCase().contains('invalid login credentials');
+
+  String _mensagemAuth(AuthException e) {
+    final msg = e.message.toLowerCase();
+    if (_credenciaisInvalidas(e) || e.code == 'user_already_exists') {
+      return 'E-mail ou senha incorretos.';
+    }
+    if (e.code == 'email_not_confirmed' || msg.contains('not confirmed')) {
+      return 'Confirme seu e-mail antes de entrar.';
+    }
+    if (e.code == 'weak_password' || msg.contains('password')) {
+      return 'Senha fraca. Use pelo menos 6 caracteres.';
+    }
+    return 'Erro ao autenticar: ${e.message}';
+  }
+
+  void _finalizarLogin(String email) {
+    isLoggedIn = true;
+    isGuestLocal = false;
+    _carregarDadosDoUsuario();
+    registrarAcesso(nome: email, origem: 'login_email');
+    calcularDiaAtual();
+    notifyListeners();
+  }
+
   Future<String?> login(String email, String password) async {
-    return entrarSemVerificarEmail(
-      nome: email.split('@').first,
-      email: email,
-      password: password,
-    );
+    return entrarComEmailSenha(email, password);
   }
 
   Future<String?> criarConta(String email, String password, String name) async {
-    return entrarSemVerificarEmail(
-      nome: name,
-      email: email,
-      password: password,
-    );
+    return _cadastrar(email.trim(), password, nome: name);
   }
+
+  // --------------------------------------------------------------------- XP
 
   Future<void> addXp(int amount) async {
     xp += amount;
     notifyListeners();
+    await _salvarPerfil();
+  }
 
+  Future<void> _salvarPerfil() async {
     final user = supabase.auth.currentUser;
-    if (user != null) {
+    if (user == null) return;
+    try {
       await supabase.auth.updateUser(
         UserAttributes(
           data: {'name': userName, 'xp': xp, 'chapter2': chapter2Unlocked},
         ),
       );
+    } catch (e) {
+      // O XP local é reconciliado depois por _auditarECorrigirXp.
+      debugPrint('Erro ao salvar perfil: $e');
     }
   }
 
   Future<void> logout() async {
     try {
       await supabase.auth.signOut();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Erro ao sair: $e');
+    }
     isLoggedIn = false;
     isGuestLocal = false;
     userName = '';
     xp = 0;
     chapter2Unlocked = false;
 
-    // Limpeza da memória para evitar bug de tela
     diaAtualDoUsuario = 1;
     temFotoRecusada = false;
     mensagemRecusa = '';
@@ -238,34 +222,36 @@ class CloudService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ==========================================
-  // 1. PROCESSAMENTO DE APROVAÇÕES BLINDADO
-  // ==========================================
+  /// Concede o XP das fotos aprovadas e as marca como concluídas.
+  ///
+  /// Cada missão é "reivindicada" com um update condicional (só vale se o
+  /// status ainda for 'aprovada'), então dois dispositivos não concedem XP
+  /// em duplicidade. O XP é somado e salvo uma única vez no final.
   Future<void> processarAprovacoesPendentes(String userId) async {
     try {
       final recemAprovadas = await supabase
           .from('respostas_missoes')
-          .select('id, dia_missao')
+          .select('id')
           .eq('user_id', userId)
           .eq('status', 'aprovada');
 
-      if (recemAprovadas.isNotEmpty) {
-        for (var missao in recemAprovadas) {
-          await addXp(20);
-          await supabase
-              .from('respostas_missoes')
-              .update({'status': 'concluida'})
-              .eq('id', missao['id']);
-        }
+      int ganho = 0;
+      for (final missao in recemAprovadas) {
+        final reivindicada = await supabase
+            .from('respostas_missoes')
+            .update({'status': 'concluida'})
+            .eq('id', missao['id'])
+            .eq('status', 'aprovada')
+            .select('id');
+        if (reivindicada.isNotEmpty) ganho += 20;
       }
+
+      if (ganho > 0) await addXp(ganho);
     } catch (e) {
-      print('Erro ao processar aprovações: $e');
+      debugPrint('Erro ao processar aprovações: $e');
     }
   }
 
-  // ==========================================
-  // 2. AUDITORIA AUTOMÁTICA DE XP (SEGURO ANTI-TRAVAMENTO)
-  // ==========================================
   Future<void> _auditarECorrigirXp(List<dynamic> respostas) async {
     try {
       int xpCalculado = 0;
@@ -282,19 +268,14 @@ class CloudService extends ChangeNotifier {
       if (xp < xpCalculado) {
         xp = xpCalculado;
         notifyListeners();
-        final user = supabase.auth.currentUser;
-        if (user != null) {
-          await supabase.auth.updateUser(
-            UserAttributes(
-              data: {'name': userName, 'xp': xp, 'chapter2': chapter2Unlocked},
-            ),
-          );
-        }
+        await _salvarPerfil();
       }
     } catch (e) {
-      print('Erro na auditoria de XP: $e');
+      debugPrint('Erro na auditoria de XP: $e');
     }
   }
+
+  // --------------------------------------------------------------- Missões
 
   Future<void> verificarRecusas(String userId) async {
     try {
@@ -302,7 +283,8 @@ class CloudService extends ChangeNotifier {
           .from('respostas_missoes')
           .select('dia_missao')
           .eq('user_id', userId)
-          .eq('status', 'recusada');
+          .eq('status', 'recusada')
+          .order('dia_missao', ascending: true);
 
       if (recusadas.isNotEmpty) {
         temFotoRecusada = true;
@@ -314,13 +296,10 @@ class CloudService extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      print('Erro ao verificar recusas: $e');
+      debugPrint('Erro ao verificar recusas: $e');
     }
   }
 
-  // ==========================================
-  // 3. MOTOR DE DIAS BLINDADO (RECONHECE 'APROVADA' NA HORA)
-  // ==========================================
   Future<void> calcularDiaAtual() async {
     try {
       final userId = supabase.auth.currentUser?.id;
@@ -360,18 +339,23 @@ class CloudService extends ChangeNotifier {
         19: 2,
       };
 
-      final Map<int, int> feitasPorDia = {};
+      // Perguntas distintas por dia: envios duplicados não adiantam o dia.
+      final Map<int, Set<String>> feitasPorDia = {};
       final Map<int, DateTime> ultimaRespostaDoDia = {};
 
       for (var resp in respostas) {
         minhasRespostas[resp['pergunta']] = resp;
 
-        // Aceita concluida ou aprovada instantaneamente
         if (resp['status'] == 'concluida' || resp['status'] == 'aprovada') {
-          final int dia = resp['dia_missao'];
-          final DateTime data = DateTime.parse(resp['created_at']).toLocal();
+          final int? dia = resp['dia_missao'] as int?;
+          final DateTime? data = DateTime.tryParse(
+            '${resp['created_at']}',
+          )?.toLocal();
+          if (dia == null || data == null) continue;
 
-          feitasPorDia[dia] = (feitasPorDia[dia] ?? 0) + 1;
+          feitasPorDia
+              .putIfAbsent(dia, () => <String>{})
+              .add('${resp['pergunta']}');
 
           if (ultimaRespostaDoDia[dia] == null ||
               data.isAfter(ultimaRespostaDoDia[dia]!)) {
@@ -385,7 +369,7 @@ class CloudService extends ChangeNotifier {
       int diaCalculado = 1;
 
       for (int i = 1; i <= 19; i++) {
-        final int feitas = feitasPorDia[i] ?? 0;
+        final int feitas = feitasPorDia[i]?.length ?? 0;
         final int totalEsperado = missoesPorDia[i] ?? 99;
 
         if (feitas < totalEsperado) {
@@ -418,7 +402,7 @@ class CloudService extends ChangeNotifier {
       diaAtualDoUsuario = diaCalculado;
       notifyListeners();
     } catch (e) {
-      print('Erro ao calcular a trava dos dias: $e');
+      debugPrint('Erro ao calcular a trava dos dias: $e');
     }
   }
 
@@ -430,18 +414,6 @@ class CloudService extends ChangeNotifier {
     try {
       final userId = supabase.auth.currentUser?.id;
       if (userId == null) {
-        if (isGuestLocal || modoTesteDesbloqueado) {
-          minhasRespostas[pergunta] = {
-            'dia_missao': dia,
-            'tipo_missao': 'texto',
-            'pergunta': pergunta,
-            'resposta_texto': resposta,
-            'status': 'concluida',
-            'created_at': DateTime.now().toIso8601String(),
-          };
-          notifyListeners();
-          return true;
-        }
         return false;
       }
 
@@ -459,6 +431,7 @@ class CloudService extends ChangeNotifier {
       await calcularDiaAtual();
       return true;
     } catch (e) {
+      debugPrint('Erro ao salvar resposta de texto: $e');
       return false;
     }
   }
@@ -467,65 +440,82 @@ class CloudService extends ChangeNotifier {
     try {
       final userId = supabase.auth.currentUser?.id;
       if (userId == null) {
-        if (isGuestLocal || modoTesteDesbloqueado) {
-          minhasRespostas[pergunta] = {
+        return false;
+      }
+
+      final nomeOriginal = foto.name;
+      String extensao = 'jpg';
+      if (nomeOriginal.contains('.')) {
+        extensao = nomeOriginal.split('.').last.toLowerCase();
+      }
+
+      // Antes: 'dia_${dia}_$extensao' (faltava o ponto) e 'image/jpg' (MIME inválido).
+      final caminhoArquivo = '$userId/dia_$dia.$extensao';
+      final bytes = await foto.readAsBytes();
+      final storage = supabase.storage.from('fotos_missoes');
+
+      // 1) Upload primeiro: se falhar, a resposta anterior continua intacta.
+      await storage.uploadBinary(
+        caminhoArquivo,
+        bytes,
+        fileOptions: FileOptions(
+          contentType: foto.mimeType ?? _mimePorExtensao(extensao),
+          upsert: true,
+        ),
+      );
+
+      // Parâmetro de versão evita servir a foto antiga do cache.
+      final urlFoto =
+          '${storage.getPublicUrl(caminhoArquivo)}?v=${DateTime.now().millisecondsSinceEpoch}';
+
+      // 2) Insere a nova resposta e só então remove as anteriores.
+      final nova = await supabase
+          .from('respostas_missoes')
+          .insert({
+            'user_id': userId,
             'dia_missao': dia,
             'tipo_missao': 'foto',
             'pergunta': pergunta,
-            'status': 'concluida',
-            'created_at': DateTime.now().toIso8601String(),
-          };
-          notifyListeners();
-          return true;
-        }
-        return false;
-      }
+            'foto_url': urlFoto,
+            'status': 'pendente',
+            'categoria': 'memoria_estelar',
+            'posicao_mapa': 'estrela_$dia',
+          })
+          .select('id')
+          .single();
 
       await supabase
           .from('respostas_missoes')
           .delete()
           .eq('user_id', userId)
           .eq('dia_missao', dia)
-          .eq('tipo_missao', 'foto');
-
-      final nomeOriginal = foto.name;
-      String extensao = 'jpg';
-      if (nomeOriginal.contains('.')) {
-        extensao = nomeOriginal.split('.').last;
-      }
-
-      final caminhoArquivo = '$userId/dia_${dia}_$extensao';
-      final bytes = await foto.readAsBytes();
-
-      await supabase.storage.from('fotos_missoes').uploadBinary(
-            caminhoArquivo,
-            bytes,
-            fileOptions: FileOptions(
-              contentType: 'image/$extensao',
-              upsert: true,
-            ),
-          );
-
-      final urlFoto =
-          supabase.storage.from('fotos_missoes').getPublicUrl(caminhoArquivo);
-
-      await supabase.from('respostas_missoes').insert({
-        'user_id': userId,
-        'dia_missao': dia,
-        'tipo_missao': 'foto',
-        'pergunta': pergunta,
-        'foto_url': urlFoto,
-        'status': 'pendente',
-        'categoria': 'memoria_estelar',
-        'posicao_mapa': 'estrela_$dia',
-      });
+          .eq('tipo_missao', 'foto')
+          .neq('id', nova['id']);
 
       await calcularDiaAtual();
       return true;
     } catch (e) {
+      debugPrint('Erro ao salvar resposta de foto: $e');
       return false;
     }
   }
+
+  String _mimePorExtensao(String extensao) {
+    switch (extensao) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'heic':
+        return 'image/heic';
+      case 'gif':
+        return 'image/gif';
+      default:
+        return 'image/jpeg';
+    }
+  }
+
+  // ----------------------------------------------------------------- Álbum
 
   Future<List<Map<String, dynamic>>> buscarFotosDoUsuario() async {
     try {
@@ -546,7 +536,7 @@ class CloudService extends ChangeNotifier {
                 e['foto_url'] != null && e['foto_url'].toString().isNotEmpty,
           )
           .map(
-            (e) => {
+            (e) => <String, dynamic>{
               'url': e['foto_url'] as String,
               'legenda': e['pergunta'] as String,
               'data': e['created_at'] as String,
@@ -554,6 +544,7 @@ class CloudService extends ChangeNotifier {
           )
           .toList();
     } catch (e) {
+      debugPrint('Erro ao buscar fotos do usuário: $e');
       return [];
     }
   }
@@ -562,11 +553,7 @@ class CloudService extends ChangeNotifier {
     if (modoTesteDesbloqueado) return true;
     try {
       final userId = supabase.auth.currentUser?.id;
-      if (userId == null) {
-        return minhasRespostas.containsKey(
-          'Escolha uma lembrança para colocar na constelação.',
-        );
-      }
+      if (userId == null) return false;
 
       final resposta = await supabase
           .from('respostas_missoes')
@@ -577,12 +564,35 @@ class CloudService extends ChangeNotifier {
 
       return resposta.isNotEmpty;
     } catch (e) {
+      debugPrint('Erro ao verificar álbum: $e');
       return false;
     }
   }
 
+  // ----------------------------------------------------------------- Admin
+
+  /// Compara pelo instante (UTC): a string de data local e a devolvida pelo
+  /// banco têm formatos diferentes, então comparar texto não funciona.
+  String _chaveAcesso(Map<String, dynamic> a) {
+    final instante = DateTime.tryParse('${a['acessado_em']}')?.toUtc();
+    return '${a['nome']}|${instante?.microsecondsSinceEpoch ?? a['acessado_em']}';
+  }
+
+  Map<String, String> _nomesPorUid(List<Map<String, dynamic>> acessos) {
+    final Map<String, String> nomes = {};
+    for (final a in acessos) {
+      final uid = a['user_id']?.toString();
+      final nome = a['nome']?.toString();
+      if (uid != null && nome != null && nome.isNotEmpty) {
+        nomes.putIfAbsent(uid, () => nome);
+      }
+    }
+    return nomes;
+  }
+
   Future<List<Map<String, dynamic>>> buscarAcessos() async {
     final List<Map<String, dynamic>> lista = [...acessosLocais];
+    final vistos = lista.map(_chaveAcesso).toSet();
     try {
       final acessos = await supabase
           .from('registro_acessos')
@@ -591,16 +601,13 @@ class CloudService extends ChangeNotifier {
           .limit(50);
 
       for (final item in acessos) {
-        final jaExiste = lista.any(
-          (local) =>
-              local['nome'] == item['nome'] &&
-              local['acessado_em'] == item['acessado_em'],
-        );
-        if (!jaExiste) {
+        if (vistos.add(_chaveAcesso(item))) {
           lista.add(Map<String, dynamic>.from(item));
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Erro ao buscar acessos: $e');
+    }
     return lista;
   }
 
@@ -611,15 +618,7 @@ class CloudService extends ChangeNotifier {
           .select('user_id, dia_missao')
           .order('dia_missao', ascending: false);
 
-      final Map<String, String> nomesPorUid = {};
-      final acessos = await buscarAcessos();
-      for (final a in acessos) {
-        final uid = a['user_id']?.toString();
-        final nome = a['nome']?.toString();
-        if (uid != null && nome != null && nome.isNotEmpty) {
-          nomesPorUid.putIfAbsent(uid, () => nome);
-        }
-      }
+      final nomesPorUid = _nomesPorUid(await buscarAcessos());
 
       final Map<String, int> progresso = {};
       for (var r in respostas) {
@@ -632,15 +631,18 @@ class CloudService extends ChangeNotifier {
 
       final List<Map<String, dynamic>> listaFinal = [];
       for (var entry in progresso.entries) {
-        final String idCurto = entry.key.substring(0, 4).toUpperCase();
+        final uid = entry.key;
+        final String idCurto =
+            (uid.length >= 4 ? uid.substring(0, 4) : uid).toUpperCase();
         listaFinal.add({
-          'uid': entry.key,
-          'nome': nomesPorUid[entry.key] ?? 'Viajante #$idCurto',
+          'uid': uid,
+          'nome': nomesPorUid[uid] ?? 'Viajante #$idCurto',
           'dia_atual': entry.value,
         });
       }
       return listaFinal;
     } catch (e) {
+      debugPrint('Erro ao buscar progresso dos usuários: $e');
       return [];
     }
   }
@@ -657,6 +659,7 @@ class CloudService extends ChangeNotifier {
           .order('created_at', ascending: true);
       return List<Map<String, dynamic>>.from(respostas);
     } catch (e) {
+      debugPrint('Erro ao buscar histórico: $e');
       return [];
     }
   }
@@ -671,6 +674,7 @@ class CloudService extends ChangeNotifier {
           .order('created_at', ascending: true);
       return List<Map<String, dynamic>>.from(respostas);
     } catch (e) {
+      debugPrint('Erro ao buscar missões pendentes: $e');
       return [];
     }
   }
@@ -680,19 +684,24 @@ class CloudService extends ChangeNotifier {
     try {
       final respostas = await supabase
           .from('respostas_missoes')
-          .select('id, user_id, dia_missao, pergunta, foto_url, status, created_at')
+          .select(
+            'id, user_id, dia_missao, pergunta, foto_url, status, created_at',
+          )
           .eq('tipo_missao', 'foto')
           .order('created_at', ascending: false);
 
       resultado.addAll(List<Map<String, dynamic>>.from(respostas));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Erro ao buscar fotos: $e');
+    }
 
-    // Ordena deixando as pendentes no topo da galeria de aprovação.
     resultado.sort((a, b) {
       final aPendente = a['status'] == 'pendente' ? 0 : 1;
       final bPendente = b['status'] == 'pendente' ? 0 : 1;
       if (aPendente != bPendente) return aPendente.compareTo(bPendente);
-      return (a['dia_missao'] as int? ?? 0).compareTo(b['dia_missao'] as int? ?? 0);
+      return (a['dia_missao'] as int? ?? 0).compareTo(
+        b['dia_missao'] as int? ?? 0,
+      );
     });
 
     return resultado;
@@ -710,26 +719,19 @@ class CloudService extends ChangeNotifier {
           .order('dia_missao', ascending: true)
           .order('created_at', ascending: true);
 
-      final acessos = await buscarAcessos();
-      final Map<String, String> nomesPorUid = {};
-      for (final a in acessos) {
-        final uid = a['user_id']?.toString();
-        final nome = a['nome']?.toString();
-        if (uid != null && nome != null && nome.isNotEmpty) {
-          nomesPorUid.putIfAbsent(uid, () => nome);
-        }
-      }
+      final nomesPorUid = _nomesPorUid(await buscarAcessos());
 
       for (final r in respostas) {
         final item = Map<String, dynamic>.from(r);
         final uid = item['user_id']?.toString();
         item['nome_usuario'] =
-            (uid != null ? nomesPorUid[uid] : null) ?? 'Fernanda';
+            (uid != null ? nomesPorUid[uid] : null) ?? 'Viajante';
         resultado.add(item);
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Erro ao buscar questionários: $e');
+    }
 
-    // Inclui eventuais respostas salvas apenas localmente em modo visitante.
     for (final entry in minhasRespostas.values) {
       if (entry is Map && entry['tipo_missao'] == 'texto') {
         final jaExiste = resultado.any(
@@ -740,7 +742,7 @@ class CloudService extends ChangeNotifier {
         if (!jaExiste) {
           resultado.add({
             ...Map<String, dynamic>.from(entry),
-            'nome_usuario': userName.isNotEmpty ? userName : 'Fernanda',
+            'nome_usuario': userName.isNotEmpty ? userName : 'Viajante',
           });
         }
       }
@@ -761,6 +763,7 @@ class CloudService extends ChangeNotifier {
           .eq('id', missaoId);
       return true;
     } catch (e) {
+      debugPrint('Erro ao julgar missão: $e');
       return false;
     }
   }
