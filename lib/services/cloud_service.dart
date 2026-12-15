@@ -6,7 +6,7 @@ class CloudService extends ChangeNotifier {
   static final CloudService _instance = CloudService._internal();
   factory CloudService() => _instance;
 
-  static const bool modoTesteDesbloqueado = false;
+  static const bool modoTesteBloqueado = true;
 
   CloudService._internal() {
     _verificarSessao();

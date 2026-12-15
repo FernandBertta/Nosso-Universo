@@ -8,8 +8,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(
-    url: 'https://dkvtxcqdixinzpamwsvi.supabase.co',
-    anonKey: 'sb_publishable_IkouErzS3WF1hDC8LRqSQ_Y3rWdfcz',
+    url: 'https://dkvtxcqdlxinzpamvski.supabase.com',
+    anonKey: 'sb_publishable_lKouERzS3WFlHOc8LRqSjQ_Y3rWdfcz',
   );
 
   runApp(const UniversoApp());

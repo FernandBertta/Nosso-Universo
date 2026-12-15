@@ -21,6 +21,25 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int _abaAtual = 0;
 
+  static const List<String> _fotosGaleria = [
+    'assets/1.png',
+    'assets/2.png',
+    'assets/3.png',
+    'assets/4.png',
+    'assets/5.png',
+    'assets/6.png',
+    'assets/7.png',
+    'assets/8.png',
+    'assets/9.png',
+    'assets/10.png',
+    'assets/11.png',
+    'assets/12.png',
+    'assets/15.png',
+    'assets/16.png',
+    'assets/17.png',
+    'assets/18.png',
+  ];
+
   @override
   Widget build(BuildContext context) {
     final cloud = CloudService();
@@ -200,8 +219,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
             Container(
-              height: 120,
               margin: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(vertical: 14),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.42),
                 borderRadius: BorderRadius.circular(20),
@@ -209,65 +228,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   color: Colors.white.withValues(alpha: 0.16),
                 ),
               ),
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 25,
-                ),
-                itemCount: 20,
-                itemBuilder: (context, index) {
-                  final int diaEstrela = index + 1;
-                  final bool estrelaAcesa = diaEstrela <= cloud.diaEfetivo;
-
-                  return Row(
-                    children: [
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            estrelaAcesa ? Icons.star : Icons.star_border,
-                            color: estrelaAcesa ? Colors.amber : Colors.white24,
-                            size: estrelaAcesa ? 30 : 20,
-                            shadows: estrelaAcesa
-                                ? [
-                                    const BoxShadow(
-                                      color: Colors.amberAccent,
-                                      blurRadius: 10,
-                                      spreadRadius: 2,
-                                    ),
-                                  ]
-                                : [],
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            'D$diaEstrela',
-                            style: TextStyle(
-                              color: estrelaAcesa
-                                  ? Colors.amberAccent
-                                  : Colors.white38,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (diaEstrela < 20)
-                        Container(
-                          width: 30,
-                          height: 2,
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 15,
-                          ),
-                          color: estrelaAcesa
-                              ? Colors.amber.withValues(alpha: 0.5)
-                              : Colors.white12,
-                        ),
-                    ],
-                  );
-                },
+              child: _CarrosselGaleria3D(
+                fotos: _fotosGaleria,
+                onAbrirGaleria: () => setState(() => _abaAtual = 1),
               ),
             ),
             const SizedBox(height: 30),
@@ -604,6 +567,117 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CarrosselGaleria3D extends StatefulWidget {
+  final List<String> fotos;
+  final VoidCallback onAbrirGaleria;
+
+  const _CarrosselGaleria3D({
+    required this.fotos,
+    required this.onAbrirGaleria,
+  });
+
+  @override
+  State<_CarrosselGaleria3D> createState() => _CarrosselGaleria3DState();
+}
+
+class _CarrosselGaleria3DState extends State<_CarrosselGaleria3D> {
+  late final PageController _controller;
+  double _paginaAtual = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = PageController(viewportFraction: 0.42)
+      ..addListener(() {
+        if (mounted) {
+          setState(() {
+            _paginaAtual = _controller.page ?? 0.0;
+          });
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 190,
+      child: PageView.builder(
+        controller: _controller,
+        physics: const BouncingScrollPhysics(),
+        itemCount: widget.fotos.length,
+        itemBuilder: (context, index) {
+          final distancia = (index - _paginaAtual).abs().clamp(0.0, 2.0);
+          final escala = (1.0 - (distancia * 0.22)).clamp(0.68, 1.0);
+          final rotacaoY = (index - _paginaAtual) * -0.22;
+          final opacidade = (1.0 - (distancia * 0.30)).clamp(0.45, 1.0);
+          final centralizado = distancia < 0.35;
+
+          return Center(
+            child: Opacity(
+              opacity: opacidade,
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, 0.0014)
+                  ..rotateY(rotacaoY)
+                  ..scale(escala),
+                child: GestureDetector(
+                  onTap: () {
+                    if (centralizado) {
+                      widget.onAbrirGaleria();
+                    } else {
+                      _controller.animateToPage(
+                        index,
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOutCubic,
+                      );
+                    }
+                  },
+                  child: Container(
+                    width: 150,
+                    height: 170,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: centralizado
+                            ? Colors.amberAccent
+                            : Colors.white24,
+                        width: centralizado ? 2 : 1,
+                      ),
+                      boxShadow: centralizado
+                          ? [
+                              BoxShadow(
+                                color: Colors.amberAccent.withValues(
+                                  alpha: 0.25,
+                                ),
+                                blurRadius: 14,
+                              ),
+                            ]
+                          : [],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.asset(
+                      widget.fotos[index],
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
