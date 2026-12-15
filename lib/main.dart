@@ -8,7 +8,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(
-    url: 'https://dkvtxcqdlxinzpamvski.supabase.com',
+    url: 'https://dkvtxcqdlxinzpamvski.supabase.co',
     anonKey: 'sb_publishable_lKouERzS3WFlHOc8LRqSjQ_Y3rWdfcz',
   );
 
