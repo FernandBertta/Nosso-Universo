@@ -23,11 +23,6 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
 
-  // Credenciais de referência para o acesso admin (ex.: 'Fernanda' / '061.165.161.06')
-  // Validação aplicada dentro de `admin_access_dialog.dart`.
-  static const String adminUserName = 'Fernanda';
-  static const String adminPasscode = '061.165.161.06';
-
   @override
   void dispose() {
     _nameController.dispose();

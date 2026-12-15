@@ -92,7 +92,7 @@ class _Chapter1ScreenState extends State<Chapter1Screen>
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(20),
                             child: Image.asset(
-                              'assets/logo.png',
+                              'logo.png',
                               width: 90,
                               height: 90,
                               fit: BoxFit.cover,

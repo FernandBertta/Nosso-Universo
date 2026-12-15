@@ -10,6 +10,7 @@ import 'chapters/chapter_4_screen.dart';
 import 'chapters/chapter_5_screen.dart';
 import 'gallery_screen.dart';
 import 'login_screen.dart';
+import 'wishlist_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -275,6 +276,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 30),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _buildWishlistCard(context: context, cloud: cloud),
+            ),
             const SizedBox(height: 40),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20),
@@ -420,6 +426,73 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
+  }
+ bool mostrarListaDesejos = false;
+  Widget _buildWishlistCard({
+    required BuildContext context,
+    required CloudService cloud,
+  }) {
+    return Visibility (
+    visible: mostrarListaDesejos,
+    child: GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const WishlistScreen(coupleId: 'padrao'),
+          ),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.42),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.22),
+            width: 1.2,
+          ),
+        ),
+        child: const Row(
+          children: [
+            Icon(
+              Icons.star_border_rounded,
+              color: Colors.amberAccent,
+              size: 36,
+            ),
+            SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Lista de Desejos',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 5),
+                  Text(
+                    'Planos, viagens e sonhos compartilhados.',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.arrow_forward_ios,
+              color: Colors.white54,
+              size: 16,
+            ),
+          ],
+        ),
+      ),
+    ));
   }
 
   Widget _buildConquista(IconData icon, String nome, bool liberada) {

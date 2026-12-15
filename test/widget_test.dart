@@ -113,7 +113,7 @@ void main() {
   testWidgets('AdminScreen exibe galeria de fotos e painel de questionários', (
     WidgetTester tester,
   ) async {
-    String? julgadoStatus;
+    String? julgadoStatus = 'aprovada';
 
     await tester.pumpWidget(
       MaterialApp(
